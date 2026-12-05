@@ -45,6 +45,13 @@ RUN --mount=type=cache,target=/var/cache/pacman/pkg \
 # compilé depuis les sources (instructions Arch officielles du README).
 # ES_REF : branche/tag, vide = branche par défaut. ES_COMMIT (passé par
 # make build) : commit attendu, seulement pour la clé de cache de l'étape.
+# Correctif HttpApi (05/12) : le commit amont 95ece2a (radio et Plex comme
+# sources de musique) déclare getMusicInfo/Sources/Playlists/Queue sous
+# #ifdef BATOCERA dans HttpApi.h, mais les définit sans condition à la fin de
+# HttpApi.cpp : hors build Batocera, « no declaration matches ». Leurs seuls
+# appels (HttpServerThread.cpp) sont sous BATOCERA : les définitions y sont
+# mises aussi. Appliqué seulement tant que la ligne repère existe ; à retirer
+# quand l'amont l'aura corrigé.
 #   -DGL=ON          OpenGL bureau (NVIDIA/Mesa), pas GLES
 #   -DCEC=OFF        pas de HDMI-CEC dans un conteneur
 #   -DENABLE_PULSE=ON contrôle du volume via PulseAudio/PipeWire au lieu
@@ -63,6 +70,12 @@ RUN --mount=type=cache,target=/var/cache/pacman/pkg \
     git clone --recursive --depth 1 ${ES_REF:+--branch "${ES_REF}"} \
       https://github.com/batocera-linux/batocera-emulationstation.git /src && \
     cd /src && \
+    f=es-app/src/services/HttpApi.cpp && \
+    if grep -q '^// The music the control center shows' "${f}"; then \
+      sed -i '/^\/\/ The music the control center shows/i #ifdef BATOCERA' "${f}" && \
+      echo '#endif' >> "${f}" && \
+      echo "correctif HttpApi (fonctions musique sous BATOCERA) appliqué"; \
+    fi && \
     ver=$(git log -1 --format='%h (%cs)') && echo "batocera-emulationstation ${ver} (attendu : ${ES_COMMIT:-?})" && \
     cmake -DGL=ON -DCEC=OFF -DENABLE_PULSE=ON -DCMAKE_BUILD_TYPE=Release . && \
     make -j"$(nproc)" && \
